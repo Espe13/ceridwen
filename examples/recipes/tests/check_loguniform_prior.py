@@ -120,9 +120,9 @@ try:
     grid = os.environ.get("CERIDWEN_TEST_SSP",
                           str(REPO / "ceridwen" / "data" / "test_data" / "ssp_data_bpass.h5"))
     ssp = SSPData.load(grid)
-    n_time = 5
+    n_time = 5                                   # nodes; one SFR per step bin
     csp = CSPBasis(ssp, theta={"lookback_time": jnp.linspace(0.0, 12.0, n_time),
-                               "sfh": jnp.ones(n_time), "logzsol": jnp.array([-0.2])},
+                               "sfh": jnp.ones(n_time - 1), "logzsol": jnp.array([-0.2])},
                    zh_const=True, sfh_interp="step", add_dust=False, add_diffuse_dust=True,
                    add_neb=False, verbose=False, cosmo=Cosmology.planck18())
     phot = Photometry(filters=["sdss_u0", "sdss_g0", "sdss_r0", "sdss_i0"], name="phot",

@@ -1,3 +1,15 @@
+## Unreleased
+
+- `corner_figure` on an alpha grid with `zh_const=False` raised (`np.column_stack` size
+  mismatch): `PostProcess` gives [Z/H] per SFH bin there, and the figure stacked all of them into
+  one column. It now draws one [Z/H] panel per bin; with one metallicity it is unchanged.
+- Examples for 2.0: four recipe scripts (`gp_likelihood.py`, `check_extra_dust_laws.py`,
+  `check_igm_damping_dla.py`, `check_loguniform_prior.py`) passed a per-node `sfh` to a step
+  CSP, which 2.0 refuses; they give one SFR per bin (the same constant SFH). The tutorial
+  notebook requires 2.0 and states the per-bin step SFH; notebook texts and the results quoted
+  in `examples/README.md` are updated to the 2.0 runs; `demo_postprocess.py` creates its output
+  folder.
+
 ## 2.0.0 (2026-11-08)
 
 Two breaking changes, both so that every sampled number reaches the data; code written for 1.x

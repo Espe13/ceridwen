@@ -65,6 +65,7 @@ def main(result_path):
                               "L_opt": lambda s: s.luminosity(s.full, 4000.0, 7000.0)})
     out = pp.run()
     outdir = pathlib.Path(result_path).with_name("postprocess")     # demo_1's own figures stay
+    outdir.mkdir(parents=True, exist_ok=True)
     saved = pp.save(outdir / "post.npz")
     figs = pp.figures(outdir / "figures", title="demo 1 (post-processed)")
 

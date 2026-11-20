@@ -890,7 +890,8 @@ the spectrum's whitened residuals, `K = I + a^2 exp(-dlambda^2 / 2 l^2) + 1e-6 I
   transform. `igm_factor` has its own constructor argument, `CSPBasis(igm_factor=...)`; a
   transform or prior on `igm_factor` replaces that value per call.
 - **Shapes.** A value must have the parameter's shape: a number for a `(1,)` parameter, an
-  array of `(n_time,)` for a per-node `sfh`, of `(n_time - 1,)` for `logzsol_bins` or a per-bin `sfh`;
+  array of `(n_time - 1,)` for `logzsol_bins` or a per-bin `sfh` (every step SFH), of `(n_time,)` for a
+  per-node (`"linear"`) `sfh`;
   anything else, or a non-finite value,
   raises.
 - **Ranges.** A fixed value outside the logzsol grid, the CLOUDY `gas_logz` / `gas_logu` axes,

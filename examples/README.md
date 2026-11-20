@@ -23,11 +23,11 @@ repository); with none of them it builds `examples/ssp_data.h5` with `python-fsp
 
 It uses demo settings (150 live points) and is not a converged fit. Broadband
 photometry alone constrains `logmass` well but `logzsol` and the dust only weakly: their
-posteriors are broad (an Apple GPU run recovered `logzsol` -0.23 (-0.76/+0.29) against a
-truth of -0.20, a CPU run -1.18 (-0.54/+0.43)). It writes
+posteriors are broad (with 2.0.0 an Apple GPU run recovered `logzsol` -0.13 (-0.74/+0.25) against a
+truth of -0.20, a CPU run -1.27 (-0.52/+0.50)). It writes
 `quickstart_post.npz` (~145 MB) next to the figures.
 
-For a spectrum and photometry fitted jointly, see the [Quick start](../README.md#quick-start);
+For a spectrum and photometry fitted jointly, see the [Quick start](../docs/quickstart.md);
 for emission lines, free redshift and the joint fit see [`docs/tutorial.md`](../docs/tutorial.md)
 and `demo_2_photometry_lines.py` / `demo_3_spectrum_advanced.py` below.
 
@@ -65,8 +65,8 @@ and a spectrum calibrated against photometry. They need Jupyter in your environm
 `jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=3600 <notebook>`.
 With photometry alone (`mock_fit_1`) the metallicity and the dust are degenerate, and
 `logzsol` can pile up at the prior edge. At the notebook's 200 live points that ridge is
-under-sampled and the dust ranges come out too narrow: in an Apple GPU run the two dust
-parameters landed 1.6 and 1.9 sigma from the input (`mock_fit_1`) and 2.8 and 3.5 sigma
+under-sampled and the dust ranges come out too narrow: in an Apple GPU run with 2.0.0 the two
+dust parameters landed 1.3 and 1.7 sigma from the input (`mock_fit_1`) and 2.7 and 3.7 sigma
 (`mock_fit_2`). Raise `num_live` for a science fit.
 
 ## `demo_1_mock_test.py`, `demo_2_photometry_lines.py`, `demo_3_spectrum_advanced.py`
@@ -77,9 +77,9 @@ spectrum with an instrumental LSF, a fitted stellar velocity dispersion, line
 masking and a noise floor. Each writes its fit to
 `demo_N_output/`, post-processes it with `PostProcess`, and writes the three
 figures to `demo_N_output/figures/` with the injected truths marked. In `demo_1` and `demo_2`
-`logmass` trades against the SFH shape, as in the README quick start: on the Apple GPU it
-came out 0.24 dex low in `demo_1` (10.26 +/- 0.11, 2.3 sigma) and 0.17 dex low in `demo_2`
-(10.33 +/- 0.10, 1.7 sigma).
+`logmass` trades against the SFH shape: on the Apple GPU with 2.0.0 it came out 0.24 dex low
+in `demo_1` (10.26 +/- 0.10, 2.4 sigma) and 0.17 dex low in `demo_2` (10.33 +/- 0.08,
+2.1 sigma).
 
 ## `agn_demo.py`
 

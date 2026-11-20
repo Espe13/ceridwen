@@ -53,9 +53,9 @@ SSP_FILE = os.environ.get("CERIDWEN_TEST_SSP",
                           os.path.join(REPO, "ceridwen/data/test_data/ssp_data_bpass.h5"))
 ssp = SSPData.load(SSP_FILE)
 cosmo_w9 = Cosmology.wmap9()
-lt = jnp.linspace(0.0, 0.7, 12)   # Gyr, < age(z=7) under WMAP9
+lt = jnp.linspace(0.0, 0.7, 12)   # Gyr, < age(z=7) under WMAP9; 11 step bins, one SFR each
 csp = CSPBasis(
-    ssp, theta={"lookback_time": lt, "sfh": jnp.ones(12), "logzsol": jnp.array([0.0])},
+    ssp, theta={"lookback_time": lt, "sfh": jnp.ones(11), "logzsol": jnp.array([0.0])},
     cosmo=cosmo_w9, zh_const=True, add_neb=False, add_dust=False, add_diffuse_dust=False,
     add_igm=True, igm_model=MadauDampingDLA(cosmo=cosmo_w9, Ob0=0.04628, x_HI=0.8,
                                             logN_HI=21.5),
@@ -175,7 +175,7 @@ for name, f in (("photometry", stat_phot), ("observed spectrum 1150-1400A", stat
 
 # damping actually reaches the prediction: vs Madau-only CSP at z=7
 csp_m = CSPBasis(
-    ssp, theta={"lookback_time": lt, "sfh": jnp.ones(12), "logzsol": jnp.array([0.0])},
+    ssp, theta={"lookback_time": lt, "sfh": jnp.ones(11), "logzsol": jnp.array([0.0])},
     cosmo=cosmo_w9, zh_const=True, add_neb=False, add_dust=False, add_diffuse_dust=False,
     add_igm=True, igm_model="madau1995", verbose=False)
 th = dict(theta0, zred=jnp.array([7.0]), logmass=jnp.array([9.0]))

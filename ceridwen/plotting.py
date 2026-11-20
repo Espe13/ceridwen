@@ -574,8 +574,15 @@ def corner_figure(out, *, params=None, truths=None, savepath=None, bins=30, pane
     tot = out.get("extras", {}).get("metallicity", {}).get("logzsol_total")
     best_tot = out.get("bestfit", {}).get("extras", {}).get("metallicity", {}).get("logzsol_total")
     if params is None and tot is not None and best_tot is not None:
-        cols["logzsol_total"] = np.asarray(tot).reshape(-1)
-        best["logzsol_total"] = float(np.asarray(best_tot).reshape(-1)[0])
+        tot = np.asarray(tot, dtype=float).reshape(len(next(iter(cols.values()))), -1)
+        best_tot = np.asarray(best_tot, dtype=float).reshape(-1)
+        if tot.shape[1] == 1:
+            cols["logzsol_total"] = tot[:, 0]
+            best["logzsol_total"] = float(best_tot[0])
+        else:                                   # zh_const=False: one [Z/H] per SFH bin
+            for j in range(tot.shape[1]):
+                cols[f"logzsol_total[{j}]"] = tot[:, j]
+                best[f"logzsol_total[{j}]"] = float(best_tot[j])
     truth_pt = _flat_point(truths, list(truths)) if truths else {}
     names = list(cols)
     K = len(names)

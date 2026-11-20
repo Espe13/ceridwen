@@ -203,3 +203,31 @@ def test_labels_use_the_model_symbols():
     assert _label("logsfr_ratios[0]") == r"$\log(\mathrm{SFR}_{0}/\mathrm{SFR}_{1})$"
     assert _label("logzsol", feh=True) == r"$[\mathrm{Fe}/\mathrm{H}]$"     # MIST grid axis
     assert _label("my_param") == "my param"                                  # unknown: the name
+
+
+def test_corner_logzsol_total_per_bin_and_scalar():
+    """alpha grid with zh_const=False: PostProcess gives [Z/H] per SFH bin, (N, n_bins);
+    the corner plot draws one [Z/H] panel per bin (it stacked N*n_bins values into one column
+    and raised).  With one metallicity it keeps the single [Z/H] column."""
+    rng = np.random.default_rng(3)
+    N, nb = 300, 4
+    zb = rng.normal(-0.3, 0.1, (N, nb))
+    afe = rng.normal(0.2, 0.05, N)
+    out = {"theta": {"logmass": rng.normal(10.0, 0.05, N), "logzsol_bins": zb, "afe": afe},
+           "bestfit": {"theta": {"logmass": [10.0], "logzsol_bins": zb[0], "afe": [afe[0]]},
+                       "extras": {"metallicity": {"logzsol_total": (zb[0] + 0.7 * afe[0])[None, :]}}},
+           "extras": {"metallicity": {"logzsol_total": zb + 0.7 * afe[:, None]}}}
+    fig = P.corner_figure(out)
+    n_axes = 1 + nb + 1 + nb                       # logmass, logzsol_bins[j], afe, logzsol_total[j]
+    assert len(fig.axes) == n_axes ** 2
+    assert fig.axes[-1].get_xlabel() == P._label(f"logzsol_total[{nb - 1}]")
+    plt.close(fig)
+
+    one = {"theta": {"logmass": out["theta"]["logmass"], "logzsol": zb[:, 0], "afe": afe},
+           "bestfit": {"theta": {"logmass": [10.0], "logzsol": [zb[0, 0]], "afe": [afe[0]]},
+                       "extras": {"metallicity": {"logzsol_total": np.array([[zb[0, 0] + 0.7 * afe[0]]])}}},
+           "extras": {"metallicity": {"logzsol_total": (zb[:, 0] + 0.7 * afe)[:, None]}}}
+    fig = P.corner_figure(one)
+    assert len(fig.axes) == 4 ** 2
+    assert fig.axes[-1].get_xlabel() == P._label("logzsol_total")
+    plt.close(fig)

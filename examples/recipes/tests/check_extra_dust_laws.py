@@ -227,14 +227,14 @@ if pathlib.Path(grid).is_file():
     from ceridwen.cosmology import Cosmology
     ssp = SSPData.load(grid)
     n = 6
-    lb = jnp.linspace(0.0, 13.0, n)
+    lb = jnp.linspace(0.0, 13.0, n)           # n nodes, n - 1 step bins (one SFR each)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        csp = CSPBasis(ssp, theta={"lookback_time": lb, "sfh": jnp.ones(n), "logzsol": jnp.array([0.0])},
+        csp = CSPBasis(ssp, theta={"lookback_time": lb, "sfh": jnp.ones(n - 1), "logzsol": jnp.array([0.0])},
                        zh_const=True, add_neb=False, add_dust=True, add_diffuse_dust=True,
                        init_dust_params={"bin_edges": [(-jnp.inf, -1.97)], "laws": ["gordon03_smcbar"]},
                        diffuse_law="reddy15", verbose=False, cosmo=Cosmology.planck18())
-    th0 = {"lookback_time": lb, "sfh": jnp.ones(n), "logzsol": jnp.array([0.0]),
+    th0 = {"lookback_time": lb, "sfh": jnp.ones(n - 1), "logzsol": jnp.array([0.0]),
            "tau_g03smc": jnp.asarray(0.5), "diffuse_tau_reddy": jnp.asarray(0.3)}
 
     def total(taus):

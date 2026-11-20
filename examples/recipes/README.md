@@ -7,6 +7,7 @@ Setup for the checks:
 ```bash
 git clone https://github.com/bd-j/prospector && git -C prospector checkout a78d153
 git clone https://github.com/cconroy20/fsps fsps_src           # tested at bd187a0
+pip install astro-sedpy                                         # Prospector imports sedpy (PyPI name astro-sedpy)
 export PROSPECTOR_DIR=$PWD/prospector FSPS_SRC=$PWD/fsps_src SPS_HOME=/path/to/fsps
 JAX_PLATFORMS=cpu python examples/recipes/tests/check_<name>.py
 ```

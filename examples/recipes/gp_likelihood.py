@@ -66,7 +66,8 @@ def build(grid_path, flux=None, sigma=None, gp=True):
                        "log_gp_length_spec": Uniform(low=1.0, high=5.5)})     # l in [2.7, 245] A
         init.update({"log_gp_amp_spec": jnp.array([0.0]),
                      "log_gp_length_spec": jnp.array([3.0])})
-    fixed = {"sfh": lambda th: jnp.ones(4), "logzsol": lambda th: jnp.array([-0.3])}
+    # constant SFH: one SFR per step bin (4 nodes -> 3 bins)
+    fixed = {"sfh": lambda th: jnp.ones(3), "logzsol": lambda th: jnp.array([-0.3])}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return SedModel(csp, [spec], priors=priors, transforms=fixed, free_param_init=init,
