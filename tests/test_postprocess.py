@@ -18,8 +18,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from _gridfixture import find_test_grid                                   # noqa: E402
 
 from ceridwen import SSPData, CSPBasis, SedModel, Cosmology                # noqa: E402
-from ceridwen.postprocess import PostProcess, SpectrumSample, load_postprocess, DEFAULT_WINDOWS_MYR  # noqa: E402
+from ceridwen.postprocess import PostProcess, SpectrumSample, load_postprocess, DEFAULT_WINDOWS_MYR, absolute_magnitudes, colours                    # noqa: E402
 from ceridwen.observation import Photometry, Spectrum                      # noqa: E402
+from ceridwen.observation.filters import Filter, FilterSet                 # noqa: E402
 from ceridwen.broadening import Instrument                                 # noqa: E402
 from ceridwen.model.transforms import logsfr_ratios_to_sfh                # noqa: E402
 from ceridwen.sampler.runner import SamplingResult                         # noqa: E402
@@ -68,6 +69,42 @@ def _fake_result(model, n=40, weighted=True, seed=1, births=False):
                           log_weights=jnp.asarray(lw), log_likelihoods=jnp.asarray(ll),
                           param_names=list(model.param_names), n_likelihood_calls=n,
                           wall_time_s=0.0, sampler_name="fake", log_likelihoods_birth=llb)
+
+
+def test_absolute_magnitudes_and_colours():
+    wave = np.linspace(1000.0, 10000.0, 1000)
+    full = np.ones_like(wave)
+    sample = SpectrumSample(wave, full, 2.0 * full, 0.5 * full, {}, ZRED, 9.4,
+                            np.ones(N_TIME), np.linspace(0, 1, N_TIME), None)
+    fw = np.linspace(wave.min(), wave.max(), 40)
+    custom = Filter("custom", data=(fw, np.exp(-0.5 * ((fw - np.median(wave)) / 500.0) ** 2)))
+    native = [custom, Filter("sdss_r0")]
+    mags = absolute_magnitudes(sample, native)
+    assert mags.shape == (2,)
+    fnu = full * 3.839e33 / (4 * np.pi * (10 * 3.0856775814913673e18) ** 2)
+    np.testing.assert_allclose(mags[0], custom.ab_mag(wave, fnu * 2.998e18 / wave ** 2))
+    assert absolute_magnitudes(sample, custom).shape == (1,)
+    assert absolute_magnitudes(sample, native, spectrum="intrinsic")[0] == pytest.approx(
+        mags[0] - 2.5 * np.log10(2.0))
+    assert absolute_magnitudes(sample, native, spectrum="dustfree")[0] == pytest.approx(
+        mags[0] + 2.5 * np.log10(2.0))
+    pair = colours(sample, native, [(0, 1), (1, 0)])
+    np.testing.assert_allclose(pair, [mags[0] - mags[1], mags[1] - mags[0]])
+    scaled = SpectrumSample(wave, 7.0 * full, 14.0 * full, 3.5 * full, {}, ZRED, 0.0,
+                            np.ones(N_TIME), np.linspace(0, 1, N_TIME), None)
+    np.testing.assert_allclose(colours(scaled, native, [(0, 1)]), pair[:1])
+    fs = FilterSet(["sdss_g0"])
+    assert absolute_magnitudes(sample, fs).shape == (1,)
+    # A flat AB-zero F_nu source placed at 10 pc has M_AB=0 regardless of
+    # the sample's nonzero zred/logmass metadata; both projections preserve it.
+    fnu_ab_zero = 3631e-23
+    lnu_ab_zero = fnu_ab_zero * 4 * np.pi * (10 * 3.0856775814913673e18) ** 2 / 3.839e33
+    zero_sample = SpectrumSample(wave, np.full_like(wave, lnu_ab_zero), full, full, {},
+                                 ZRED, 9.4, np.ones(N_TIME), np.linspace(0, 1, N_TIME), None)
+    # Native Filter samples its passband on the source wavelength grid (~0.0004 mag here).
+    np.testing.assert_allclose(absolute_magnitudes(zero_sample, native), 0.0, atol=5e-4)
+    # Finite source sampling leaves a ~2e-6 mag residual in the gridded FilterSet path.
+    np.testing.assert_allclose(absolute_magnitudes(zero_sample, fs), 0.0, atol=1e-5)
 
 
 def test_shapes_and_conventions(model, tmp_path):

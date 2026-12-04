@@ -179,6 +179,33 @@ out["bestfit"]["derived"]["A_V"]              # float
 `sfr`, `lookback_gyr` and `cosmo`. Helpers include `index_of(λ)`,
 `mean_lnu(spec, lo, hi)` and `luminosity(spec, lo, hi)`.
 
+Use `absolute_magnitudes` and `colours` for rest-frame AB magnitudes and colour
+indices. Pass a `Filter`, a sequence of `Filter` objects, or a `FilterSet` from
+`ceridwen.observation.filters`. Native filters use `Filter.ab_mag` integration;
+an explicit `FilterSet` uses the same gridded filter projection as
+`Photometry.get_maggies`. The two integrations can differ numerically. Passing
+filter objects directly preserves custom transmission curves. Custom colour
+names are simply keys in the `derived` dictionary. Colours take ordered
+filter-index pairs and return `m[i] - m[j]`:
+
+```python
+from ceridwen.postprocess import PostProcess, absolute_magnitudes, colours
+from ceridwen.observation.filters import load_filters
+
+filters = load_filters(["sdss_g0", "sdss_r0"])
+derived = {
+    "absolute_magnitudes": lambda s: absolute_magnitudes(s, filters),
+    "g_minus_r": lambda s: colours(s, filters, [(0, 1)])[0],
+}
+pp = PostProcess(model, result, derived=derived)
+out = pp.run()
+out["derived"]["g_minus_r"]   # (N,)
+```
+
+Both functions accept `spectrum="full"`, `"intrinsic"` or `"dustfree"`.
+They return one-dimensional NumPy arrays, including when given one filter or
+one colour pair.
+
 ## Figures
 
 ```python
