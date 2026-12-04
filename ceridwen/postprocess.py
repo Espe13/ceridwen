@@ -13,6 +13,8 @@ spectra, the best-fit point and user-defined derived quantities.
     out["extras"]["sfh"]["mfrac"]                    # (N,)  surviving / formed mass (grid with a mass table only)
     out["extras"]["sfh"]["mass_surviving"]           # (N,)  mfrac * mass_formed  [M_sun]
     out["extras"]["sfh"]["ssfr10_surviving"]         # (N,)  sfr10 / mass_surviving  [1/yr]
+    out["extras"]["sfh"]["t50"]                     # (N,)  lookback time for 50% formed mass [Gyr]
+    out["extras"]["sfh"]["z50"]                     # (N,)  redshift at t50
     out["extras"]["uv"]["MUV"]                       # (N,)  absolute AB mag at 1500 A (dust-attenuated)
     out["extras"]["ionizing"]["nion"]                # (N,)  Q(H) [s^-1] from the intrinsic spectrum
     out["extras"]["elines"]["mean"]                  # (N, m) posterior line fluxes [erg/s/cm^2] (Spectrum(marginalize_elines=True) only;
@@ -85,15 +87,22 @@ from __future__ import annotations
 import json
 import warnings
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
 import numpy as np
 import jax
 import jax.numpy as jnp
+from scipy.optimize import brentq
+
+from .cosmology import age_gyr
+
+_age_gyr_jit = partial(jax.jit, static_argnames=("cosmo",))(age_gyr)
 
 __all__ = ["PostProcess", "SpectrumSample", "load_postprocess",
-           "absolute_magnitudes", "colours"]
+           "absolute_magnitudes", "colours", "cumulative_mass",
+           "mass_weighted_age", "formation_time", "redshift_at_lookback"]
 
 _LSUN_ERG_S = 3.839e33
 _HPLANCK_ERG_S = 6.6261e-27
@@ -179,6 +188,105 @@ def _formed_mass(T_yr, bar, nodes, interp):
     if interp == "step":
         return float(np.sum(bar * np.diff(T_yr)))
     return float(_trapz(nodes, T_yr))
+
+
+def _mass_before(T_yr, bar, nodes, t_yr, interp):
+    if t_yr <= 0.0:
+        return 0.0
+    if t_yr >= T_yr[-1]:
+        return _formed_mass(T_yr, bar, nodes, interp)
+    return _mean_sfr_window(T_yr, bar, nodes, float(t_yr), interp) * float(t_yr)
+
+
+def _sfh_arrays(s: SpectrumSample, interp: str):
+    if interp not in ("step", "linear"):
+        raise ValueError(f"interp must be 'step' or 'linear', got {interp!r}")
+    T_yr = np.asarray(s.lookback_gyr, dtype=float) * 1e9
+    if np.any(~np.isfinite(T_yr)) or np.any(np.diff(T_yr) <= 0.0):
+        raise ValueError("lookback_gyr must be finite and strictly increasing")
+    bar, nodes = _per_bin_and_nodes(s.sfr, T_yr.size)
+    return T_yr, bar, nodes
+
+
+def cumulative_mass(s: SpectrumSample, interp: str) -> np.ndarray:
+    """Formed mass [M_sun] between observation and each lookback node."""
+    T_yr, bar, nodes = _sfh_arrays(s, interp)
+    return np.array([_mass_before(T_yr, bar, nodes, t, interp) for t in T_yr])
+
+
+def mass_weighted_age(s: SpectrumSample, interp: str) -> float:
+    """Mass-weighted stellar age [Gyr], using formed mass."""
+    T_yr, bar, nodes = _sfh_arrays(s, interp)
+    mass = _formed_mass(T_yr, bar, nodes, interp)
+    if not mass > 0.0:
+        return float("nan")
+    edges = np.concatenate([[0.0], T_yr]) if T_yr[0] > 0.0 else T_yr
+    total = 0.0
+    for a, b in zip(edges[:-1], edges[1:]):
+        fa, fm, fb = (mass - _mass_before(T_yr, bar, nodes, t, interp)
+                      for t in (a, 0.5 * (a + b), b))
+        total += (b - a) / 6.0 * (fa + 4.0 * fm + fb)
+    return float(total / mass / 1e9)
+
+
+def _formation_time(T_yr, bar, nodes, frac, interp, xtol_yr):
+    if (np.any(~np.isfinite(bar)) or np.any(~np.isfinite(nodes))
+            or np.any(bar < 0.0) or np.any(nodes < 0.0)):
+        return float("nan")
+    mass = _formed_mass(T_yr, bar, nodes, interp)
+    if not np.isfinite(mass) or not mass > 0.0:
+        return float("nan")
+    target = (1.0 - frac) * mass
+    cumulative = np.array([_mass_before(T_yr, bar, nodes, t, interp) for t in T_yr])
+    if target <= cumulative[0]:
+        return float(T_yr[0] / 1e9)
+    k = int(np.searchsorted(cumulative, target, side="left"))
+    if cumulative[k] == target:
+        return float(T_yr[k] / 1e9)
+    lo, hi = T_yr[k - 1], T_yr[k]
+    t = brentq(lambda x: _mass_before(T_yr, bar, nodes, x, interp) - target,
+               lo, hi, xtol=xtol_yr, rtol=4 * np.finfo(float).eps, maxiter=200)
+    return float(t / 1e9)
+
+
+def formation_time(s: SpectrumSample, interp: str, frac: float = 0.5,
+                   xtol_yr: float = 1e-6) -> float:
+    """Lookback time [Gyr] by which ``frac`` of formed mass had formed."""
+    if not 0.0 < frac < 1.0:
+        raise ValueError("frac must be in (0, 1)")
+    if not np.isfinite(xtol_yr) or xtol_yr <= 0.0:
+        raise ValueError("xtol_yr must be finite and positive")
+    T_yr, bar, nodes = _sfh_arrays(s, interp)
+    return _formation_time(T_yr, bar, nodes, float(frac), interp, float(xtol_yr))
+
+
+def redshift_at_lookback(lookback_gyr: float, *, z_obs: float, cosmo) -> float:
+    """Convert lookback time [Gyr] from the observation epoch to redshift."""
+    lookback_gyr, z_obs = float(lookback_gyr), float(z_obs)
+    if not np.isfinite(z_obs) or z_obs < 0.0:
+        raise ValueError("z_obs must be finite and non-negative")
+    if np.isnan(lookback_gyr):
+        return float("nan")
+    if not np.isfinite(lookback_gyr) or lookback_gyr < 0.0:
+        raise ValueError("lookback_gyr must be finite and non-negative")
+    if lookback_gyr == 0.0:
+        return z_obs
+    age = lambda z: float(np.asarray(_age_gyr_jit(z, cosmo=cosmo)))
+    age_obs = age(z_obs)
+    target_age = age_obs - lookback_gyr
+    if target_age < 0.0:
+        raise ValueError("lookback_gyr extends before the Big Bang")
+    if target_age == 0.0:
+        return float("inf")
+
+    def residual(z):
+        return age(z) - target_age
+
+    high = max(z_obs + 1.0, 1.0)
+    while residual(high) > 0.0:
+        high = 2.0 * high + 1.0
+    return float(brentq(residual, z_obs, high, xtol=1e-10,
+                        rtol=4 * np.finfo(float).eps))
 
 
 def model_theta(model, free_theta):
@@ -672,9 +780,15 @@ class PostProcess:
                      / _formed_mass(T_yr[i], bars[i], nodes[i], interp))
                 bars[i] *= f; nodes[i] *= f
         mass_formed = np.array([_formed_mass(T_yr[i], bars[i], nodes[i], interp) for i in range(n)])
+        t50 = np.full(n, np.nan)
+        z50 = np.full(n, np.nan)
+        for i in range(n):
+            t50[i] = _formation_time(T_yr[i], bars[i], nodes[i], 0.5, interp, 1e-6)
+            if np.isfinite(t50[i]) and t50[i] <= float(np.asarray(age_gyr(zred[i], cosmo=csp.cosmo))):
+                z50[i] = redshift_at_lookback(t50[i], z_obs=zred[i], cosmo=csp.cosmo)
         sfr_native = (nodes if sfh.shape[1] == n_time else bars)
         blk = {"lookback_gyr": T_yr / 1e9, "sfr": sfr_native, "sfr_per_bin": bars,
-               "mass_formed": mass_formed, "sfh_interp": interp}
+               "mass_formed": mass_formed, "sfh_interp": interp, "t50": t50, "z50": z50}
         if self.want["sfr"]:
             for w in self.windows_myr:
                 key = f"sfr{w:g}"
@@ -887,7 +1001,7 @@ class PostProcess:
             path = path.with_suffix(".npz")
         flat = {}
         _flatten(self.output, "", flat)
-        np.savez(path, **flat)
+        np.savez_compressed(path, **flat)
         return path
 
 
